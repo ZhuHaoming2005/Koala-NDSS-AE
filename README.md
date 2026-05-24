@@ -481,8 +481,7 @@ throughput(tps):17784.372641509435, latency(ms):168.97549019607843
 
 ### Experiment 2: Double-Spending Attack
 
-This experiment implement a demo of a decentralized payment system to test the resilience of our protocols against double-spending attacks. We configure the consensus layer using three different protocols: HotStuff without stable storage, HotStuff with minimum consensus parameters stored (i.e., HotStuff-mSS), and
-Koala-2. 
+This experiment implement a demo of a decentralized payment system to test the resilience of our protocols against double-spending attacks. We configure the consensus layer using four different protocols: HotStuff without stable storage, HotStuff with minimum consensus parameters stored (i.e., HotStuff-mSS), Koala-2, and PBFT.
 
 
 #### Experiment 2.1: Attack on HotStuff without Stable Storage
@@ -639,7 +638,44 @@ This script will:
     ...
     ```
 
+#### Experiment 2.4: PBFT under the Double-Spending Workload
 
+This sub-experiment evaluates the PBFT implementation under the same double-spending client workload. The PBFT replica code implements the standard protocol path for `n=4, f=1`: normal operation (`PRE-PREPARE`, `PREPARE`, `COMMIT`), authenticated replica-message handling, periodic checkpoints with watermark-based garbage collection, and `VIEW-CHANGE` / `NEW-VIEW` recovery. The experiment keeps repository-level adapters so PBFT can run under the same benchmark harness as the other protocols: the PBFT client transport sends to the current primary first and then contacts the remaining replicas to collect `f+1` matching committed replies over the repository's synchronous RPC path, and PBFT state transfer persists/restores the executed batch history for local recovery checks. These adapters preserve the experiment semantics; they are not used to reset PBFT state or force a double-spending result.
 
+**Instructions**
 
+Run the following script from the project's root directory:
 
+```bash
+./scripts/run_experiment_2_4.sh
+```
+
+This script will:
+1.  Configure the system to use PBFT.
+2.  Start 4 replicas. The output of each replica is redirected to a separate log file for analysis (e.g., `experiments/double_spending/PBFT/output/server_0.log`).
+3.  Simulate a client sending two conflicting transactions (from account `0` to `1`, and from account `0` to `2`). In PBFT mode, each client request completes only after the client observes `f+1` matching committed replies. Because this repository uses synchronous client-to-replica RPCs rather than replica-to-client callbacks, the client sends to the primary first and then uses the fallback RPC round to collect the remaining committed replies.
+4.  Cause replica 2 to "sleep" after PBFT sequence 2 and then wake up with its PBFT log and executed sequence intact. PBFT uses `sleepSeq=2` because it commits directly at the PBFT sequence number, while HotStuff reaches `sleepSeq=5` after committing height 2 due to its three-chain pipeline and empty-block proposals.
+
+**Expected Outcome**
+
+1.  **Before sleep:** The replica commits the first two ordered transactions (`0 -> 1`, then `1 -> 2`).
+    ```
+    16:10:44 {"View":0,"Height":1,"TXS":[{"ID":100,"TX":{"From":"0","To":"1","Value":40},"Timestamp":1779523843963}]}
+    16:10:44 {"View":0,"Height":2,"TXS":[{"ID":100,"TX":{"From":"1","To":"2","Value":40},"Timestamp":1779523844048}]}
+    16:10:44 Falling asleep in sequence 2...
+    ```
+
+2.  **After sleep:** The replica wakes up and resumes from the next PBFT sequence.
+    ```
+    16:10:47 Wake up...
+    16:10:49 {"View":0,"Height":3,"TXS":[{"ID":100,"TX":{"From":"0","To":"2","Value":40},"Timestamp":1779523849193}]}
+    ```
+
+3.  **No double-spending at the consensus log level:** The conflicting transaction (`0 -> 2`) is committed at a later PBFT sequence, not at the same height as the original `0 -> 1` transaction. Under this PBFT setting, the script should not show two conflicting blocks committed at the same height.
+
+    The PBFT client output should also show committed-reply quorums, for example:
+    ```text
+    Got a PBFT reply from replica 1: committed
+    Got a PBFT reply from replica 3: committed
+    [Client Sender] PBFT committed reply quorum reached: 2/2
+    ```

@@ -1,6 +1,8 @@
 package message
 
 import (
+	"fmt"
+
 	"github.com/vmihailenco/msgpack/v5"
 	"sleepy-hotstuff/src/cryptolib"
 	pb "sleepy-hotstuff/src/proto/communication"
@@ -294,6 +296,54 @@ func (r *Cer) Len() int {
 type MessageWithSignature struct {
 	Msg []byte
 	Sig []byte
+}
+
+type ClientReply struct {
+	Protocol      string
+	ReplicaID     int64
+	View          int
+	Seq           int
+	RequestDigest []byte
+	Status        string
+	Result        []byte
+}
+
+func (r *ClientReply) Serialize() ([]byte, error) {
+	ser, err := msgpack.Marshal(r)
+	if err != nil {
+		return []byte(""), err
+	}
+	return ser, nil
+}
+
+func DeserializeClientReply(input []byte) (ClientReply, error) {
+	var reply ClientReply
+	err := msgpack.Unmarshal(input, &reply)
+	return reply, err
+}
+
+func SerializeSignedClientReply(id int64, reply ClientReply) (out []byte, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			out = []byte("")
+			err = fmt.Errorf("failed to sign client reply: %v", recovered)
+		}
+	}()
+	replyBytes, err := reply.Serialize()
+	if err != nil {
+		return []byte(""), err
+	}
+	signed := MessageWithSignature{
+		Msg: replyBytes,
+		Sig: cryptolib.GenSig(id, replyBytes),
+	}
+	return signed.Serialize()
+}
+
+func DeserializeSignedClientReply(input []byte) (ClientReply, MessageWithSignature, error) {
+	signed := DeserializeMessageWithSignature(input)
+	reply, err := DeserializeClientReply(signed.Msg)
+	return reply, signed, err
 }
 
 type RawOPS struct {

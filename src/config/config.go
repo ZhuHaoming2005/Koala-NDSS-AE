@@ -69,6 +69,7 @@ const (
 	Test_HotStuff_NoPersist_DoubleSpend TestType = 2
 	Test_HotStuff_Persist_DoubleSpend   TestType = 3
 	Test_Koala2_DoubleSpend             TestType = 4
+	Test_PBFT_DoubleSpend               TestType = 5
 )
 
 type RecModeType int

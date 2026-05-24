@@ -4,3 +4,6 @@
 server
 client
 ecdsagen
+.gocache
+src/consensus/test/
+example

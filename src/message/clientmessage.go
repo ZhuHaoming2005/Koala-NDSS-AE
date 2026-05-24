@@ -21,7 +21,12 @@ func (r *ClientRequest) Serialize() ([]byte, error) {
 }
 
 func DeserializeClientRequest(input []byte) ClientRequest {
-	var clientRequest = new(ClientRequest)
-	msgpack.Unmarshal(input, &clientRequest)
-	return *clientRequest
+	clientRequest, _ := DeserializeClientRequestStrict(input)
+	return clientRequest
+}
+
+func DeserializeClientRequestStrict(input []byte) (ClientRequest, error) {
+	var clientRequest ClientRequest
+	err := msgpack.Unmarshal(input, &clientRequest)
+	return clientRequest, err
 }

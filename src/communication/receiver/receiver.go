@@ -17,9 +17,11 @@ import (
 	"sleepy-hotstuff/src/cryptolib"
 	"sleepy-hotstuff/src/db"
 	logging "sleepy-hotstuff/src/logging"
+	"sleepy-hotstuff/src/message"
 	pb "sleepy-hotstuff/src/proto/communication"
 	"sleepy-hotstuff/src/utils"
 	"sync"
+	"time"
 
 	"google.golang.org/grpc"
 )
@@ -65,6 +67,13 @@ func (s *reserver) SendRequest(ctx context.Context, in *pb.Request) (*pb.RawMess
 // Handle the request received in SendRequest.
 // Only clients can send Request.
 func HandleRequest(in *pb.Request) (*pb.RawMessage, error) {
+	if consensus.ConsensusType(con) == consensus.PBFT {
+		return handlePBFTRequest(in)
+	}
+	return handleLegacyRequest(in)
+}
+
+func handleLegacyRequest(in *pb.Request) (*pb.RawMessage, error) {
 	/*h := cryptolib.GenHash(in.GetRequest())
 	rtype := in.GetType()*/
 
@@ -91,6 +100,61 @@ func HandleRequest(in *pb.Request) (*pb.RawMessage, error) {
 		return &pb.RawMessage{Msg: reply}, nil
 		// respond before the block is committed
 	}
+}
+
+func handlePBFTRequest(in *pb.Request) (*pb.RawMessage, error) {
+	timeout := time.Duration(config.FetchClientTimer()) * time.Millisecond
+	switch in.GetType() {
+	case pb.MessageType_WRITE_BATCH:
+		requests := consensus.DeserializeRequests(in.GetRequest())
+		replies, ok := consensus.SubmitPBFTBatchRequestAndWait(requests, timeout)
+		return pbftRawReply(in.GetRequest(), replies, ok), nil
+	default:
+		reply, ok := consensus.SubmitPBFTClientRequestAndWait(in.GetRequest(), timeout)
+		if !ok {
+			return pbftRawReply(in.GetRequest(), nil, false), nil
+		}
+		ser, err := message.SerializeSignedClientReply(localReplicaID(), reply)
+		if err != nil {
+			return nil, err
+		}
+		return &pb.RawMessage{Msg: ser, Result: true}, nil
+	}
+}
+
+func pbftRawReply(request []byte, replies []message.ClientReply, committed bool) *pb.RawMessage {
+	reply := message.ClientReply{
+		Protocol:      consensus.PBFTClientReplyProtocol,
+		ReplicaID:     localReplicaID(),
+		RequestDigest: consensus.PBFTDigestRequest(request),
+		Status:        "timeout",
+	}
+	if committed {
+		reply.Status = consensus.PBFTClientReplyCommitted
+		if len(replies) > 0 {
+			reply.Result = append([]byte(nil), replies[len(replies)-1].Result...)
+		} else {
+			reply.Result = consensus.PBFTBuildApplicationResult(request)
+		}
+	}
+	if len(replies) > 0 {
+		last := replies[len(replies)-1]
+		reply.View = last.View
+		reply.Seq = last.Seq
+	}
+	ser, err := message.SerializeSignedClientReply(localReplicaID(), reply)
+	if err != nil {
+		return &pb.RawMessage{Msg: []byte(reply.Status), Result: committed}
+	}
+	return &pb.RawMessage{Msg: ser, Result: committed}
+}
+
+func localReplicaID() int64 {
+	rid, err := utils.StringToInt64(id)
+	if err != nil {
+		return -1
+	}
+	return rid
 }
 
 func (s *server) ABASendByteMsg(ctx context.Context, in *pb.RawMessage) (*pb.Empty, error) {

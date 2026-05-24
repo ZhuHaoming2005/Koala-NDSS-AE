@@ -44,7 +44,8 @@ func ParamOfSleepyReplica(id int64) (bool, config.SleepyReplica) {
 		return false, config.SleepyReplica{}
 	case config.Test_HotStuff_NoPersist_DoubleSpend,
 		config.Test_HotStuff_Persist_DoubleSpend,
-		config.Test_Koala2_DoubleSpend:
+		config.Test_Koala2_DoubleSpend,
+		config.Test_PBFT_DoubleSpend:
 		for i := 0; i < len(p.Replicas); i++ {
 			if p.Replicas[i].Id == utils.Int64ToString(id) {
 				return true, p.Replicas[i]
@@ -75,6 +76,8 @@ func TestSleepAndRecover(input int64) {
 		if err != nil {
 			log.Fatal(err)
 		}
+	case config.Test_PBFT_DoubleSpend:
+		SleepPBFTProcess(p.SleepSeq, p.SleepTime, p.RecMode)
 	}
 }
 
@@ -91,5 +94,22 @@ func SleepProcess(sleepSeq int, sleepTime int) {
 	log.Printf("sleepTime: %d ms", sleepTime)
 	time.Sleep(time.Duration(sleepTime) * time.Millisecond)
 	InitHotStuff(id)
+	log.Printf("Wake up...")
+}
+
+func SleepPBFTProcess(sleepSeq int, sleepTime int, _ config.RecModeType) {
+	for GetPBFTSeq() < sleepSeq {
+		time.Sleep(time.Duration(config.FetchSleepTimer()) * time.Millisecond)
+	}
+	log.Printf("Falling asleep in sequence %d...", sleepSeq)
+	sleepLock.Lock()
+	curStatus.Set(SLEEPING)
+	sleepLock.Unlock()
+	log.Printf("sleepTime: %d ms", sleepTime)
+	time.Sleep(time.Duration(sleepTime) * time.Millisecond)
+	sleepLock.Lock()
+	curStatus.Set(READY)
+	sleepLock.Unlock()
+	go RequestMonitor(LocalView())
 	log.Printf("Wake up...")
 }

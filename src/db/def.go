@@ -64,7 +64,7 @@ func RecoverValue(key string, value DBValue) error {
 		return errors.New(msg)
 	}
 	if plevel == PersistCritical {
-		if key == "committedBlocks" || key == "view" || key == "lockedBlock" {
+		if key == "committedBlocks" || key == "view" || key == "lockedBlock" || key == "pbftState" {
 			err := ReadDB(key, value)
 			return err
 		} else {

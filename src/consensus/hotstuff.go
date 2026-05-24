@@ -151,7 +151,7 @@ func StartHotStuff(batch []pb.RawMessage) {
 
 	msgbyte, _ := msg.Serialize()
 	request, _ := message.SerializeWithSignature(id, msgbyte)
-	go HandleQCByteMsg(request) // this message is first ``received'' by the node itself.
+	go HandleHotStuffByteMsg(request) // this message is first ``received'' by the node itself.
 	sender.RBCByteBroadcast(msgbyte)
 }
 
@@ -240,7 +240,7 @@ func DeleteBuffer(key string, btype TypeOfBuffer) {
 	}
 }
 
-func HandleQCByteMsg(inputMsg []byte) {
+func HandleHotStuffByteMsg(inputMsg []byte) {
 	tmp := message.DeserializeMessageWithSignature(inputMsg)
 	input := tmp.Msg
 	//TODO: tmp.Sig should be verified.
@@ -397,7 +397,7 @@ func HandleNormalMsg(content message.HotStuffMessage) { //For replica to process
 	msgwithsig, _ := message.SerializeWithSignature(id, msgbyte)
 	if Leader() {
 		// the message is first received by the leader itself.
-		go HandleQCByteMsg(msgwithsig)
+		go HandleHotStuffByteMsg(msgwithsig)
 	}
 	go sender.SendToNode(msgbyte, source, message.HotStuff)
 }

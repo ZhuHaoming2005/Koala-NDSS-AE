@@ -128,8 +128,8 @@ func TimeoutHandler(v int) {
 	p := fmt.Sprintf("sending a timout message of view %d", v)
 	logging.PrintLog(verbose, logging.NormalLog, p)
 	request, _ := message.SerializeWithSignature(id, msgbyte)
-	go HandleQCByteMsg(request)      // this message is first ``received'' by the node itself.
-	sender.RBCByteBroadcast(msgbyte) // This func only casts hotstuff message
+	go HandleHotStuffByteMsg(request) // this message is first ``received'' by the node itself.
+	sender.RBCByteBroadcast(msgbyte)  // This func only casts hotstuff message
 }
 
 func HandleTimeoutMsg(content message.HotStuffMessage, vcm message.MessageWithSignature) { //For new leader to collect vc messages. Todo: double check VC rules @QC
@@ -166,7 +166,7 @@ func HandleTimeoutMsg(content message.HotStuffMessage, vcm message.MessageWithSi
 			return
 		}
 		request, _ := message.SerializeWithSignature(id, msgbyte)
-		go HandleQCByteMsg(request) // this message is first ``received'' by the node itself.
+		go HandleHotStuffByteMsg(request) // this message is first ``received'' by the node itself.
 		sender.RBCByteBroadcast(msgbyte)
 	} else {
 		bufferLock.Unlock()
@@ -313,7 +313,7 @@ func HotStuffStartVC() {
 	log.Printf("sending a vc message...")
 	if cl == id {
 		request, _ := message.SerializeWithSignature(id, msgbyte)
-		go HandleQCByteMsg(request)
+		go HandleHotStuffByteMsg(request)
 	}
 	sender.SendToNode(msgbyte, cl, message.HotStuff)
 }
@@ -508,6 +508,6 @@ func HandleQCNewView(rawmsg []byte) {
 		p := fmt.Sprintf("[New View] handle PP from new view, seq = %d", k)
 		logging.PrintLog(verbose, logging.NormalLog, p)
 
-		go HandleQCByteMsg(msg)
+		go HandleHotStuffByteMsg(msg)
 	}
 }

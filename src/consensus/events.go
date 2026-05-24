@@ -81,6 +81,10 @@ func CaptureLastRBCLat() {
 // Modify: when invoking this func, users need to input the view number associated with this monitor.
 // This monitor will return when its view number is not the current view.
 func RequestMonitor(v int) {
+	if consensus == PBFT {
+		StartPBFTRequestMonitor()
+		return
+	}
 	if consensus == HotStuff {
 		// comments: Now we only test the view change of hotstuff.
 		for queue.IsEmpty() && LocalView() == 0 {
@@ -146,6 +150,10 @@ func RequestMonitor(v int) {
 }
 
 func HandleRequest(request []byte, hash string) {
+	if consensus == PBFT {
+		HandlePBFTClientRequest(request)
+		return
+	}
 	//log.Printf("Handling request")
 	//rawMessage := message.DeserializeMessageWithSignature(request)
 	//m := message.DeserializeClientRequest(rawMessage.Msg)
@@ -163,6 +171,10 @@ func HandleRequest(request []byte, hash string) {
 
 func HandleBatchRequest(requests []byte) {
 	requestArr := DeserializeRequests(requests)
+	if consensus == PBFT {
+		HandlePBFTBatchRequest(requestArr)
+		return
+	}
 	//var hashes []string
 	Len := len(requestArr)
 	log.Printf("Handling batch requests with len %v\n", Len)

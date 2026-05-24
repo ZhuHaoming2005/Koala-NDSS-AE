@@ -8,12 +8,14 @@ import (
 	"sleepy-hotstuff/src/db"
 	"sleepy-hotstuff/src/utils"
 	"sync"
+	"time"
 )
 
 type ConsensusType int
 
 const (
 	HotStuff ConsensusType = 2
+	PBFT     ConsensusType = 3
 )
 
 type RbcType int
@@ -87,6 +89,24 @@ func StartHandler(rid string, mem string) {
 			// genesisTime = utils.MakeTimestamp()
 			curOPS.Init()
 			totalOPS.Init()
+		}
+	case PBFT:
+		log.Printf("running PBFT")
+		InitView()
+		SetView(0)
+		err := InitPBFT(PBFTOptions{
+			ID:                 id,
+			NumReplicas:        n,
+			Faults:             config.FetchNumOfMal(),
+			MaxBatchSize:       config.MaxBatchSize(),
+			CheckpointInterval: 100,
+			WatermarkWindow:    200,
+			RequestTimeout:     time.Duration(config.FetchBroadcastTimer()) * time.Millisecond,
+			EvalMode:           config.EvalMode(),
+			EnablePersistence:  db.PersistLevelType(config.PersistLevel()) != db.NoPersist,
+		})
+		if err != nil {
+			log.Fatalf("PBFT initialization failed: %v", err)
 		}
 	default:
 		log.Fatalf("Consensus type not supported")

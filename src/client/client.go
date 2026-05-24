@@ -6,24 +6,31 @@ import (
 	"log"
 	sender "sleepy-hotstuff/src/communication/clientsender"
 	"sleepy-hotstuff/src/config"
+	"sleepy-hotstuff/src/cryptolib"
 	logging "sleepy-hotstuff/src/logging"
 	"sleepy-hotstuff/src/message"
 	pb "sleepy-hotstuff/src/proto/communication"
 	"sleepy-hotstuff/src/utils"
+	"sync/atomic"
 )
 
 var cid int64
 var err error
 var clientTimer int
+var lastClientRequestTimestamp int64
 
 func GetCID() int64 {
 	return cid
 }
 
 func SignedRequest(cid int64, dataSer []byte) ([]byte, bool) {
+	sig := []byte("")
+	if config.CryptoOption() == int(cryptolib.ECDSA) {
+		sig = cryptolib.GenSig(cid, dataSer)
+	}
 	request := message.MessageWithSignature{
 		Msg: dataSer,
-		Sig: []byte(""), //cryptolib.GenSig(cid, dataSer),
+		Sig: sig,
 	}
 
 	requestSer, err := request.Serialize()
@@ -111,7 +118,7 @@ func CreateRequest(cid int64, op []byte) ([]byte, bool) {
 		Type: pb.MessageType_WRITE,
 		ID:   cid,
 		OP:   op,
-		TS:   utils.MakeTimestamp(),
+		TS:   nextClientRequestTimestamp(),
 	}
 
 	dataSer, err := data.Serialize()
@@ -129,7 +136,7 @@ func CreateReconstructRequest(cid int64, instance []byte) ([]byte, bool) {
 		Type: pb.MessageType_RECONSTRUCT,
 		ID:   cid,
 		OP:   instance,
-		TS:   utils.MakeTimestamp(),
+		TS:   nextClientRequestTimestamp(),
 	}
 
 	dataSer, err := data.Serialize()
@@ -146,7 +153,7 @@ func CreateTestHacssRequest(cid int64) ([]byte, bool) {
 	data := message.ClientRequest{
 		Type: pb.MessageType_TEST_HACSS,
 		ID:   cid,
-		TS:   utils.MakeTimestamp(),
+		TS:   nextClientRequestTimestamp(),
 	}
 
 	dataSer, err := data.Serialize()
@@ -157,6 +164,20 @@ func CreateTestHacssRequest(cid int64) ([]byte, bool) {
 	}
 
 	return dataSer, true
+}
+
+func nextClientRequestTimestamp() int64 {
+	now := utils.MakeTimestamp()
+	for {
+		last := atomic.LoadInt64(&lastClientRequestTimestamp)
+		next := now
+		if next <= last {
+			next = last + 1
+		}
+		if atomic.CompareAndSwapInt64(&lastClientRequestTimestamp, last, next) {
+			return next
+		}
+	}
 }
 
 /*
@@ -183,6 +204,9 @@ func StartClient(rid string, loadkey bool) {
 
 	log.Printf("Client %s started.", rid)
 	cid, err = utils.StringToInt64(rid)
+	if err == nil && config.CryptoOption() == int(cryptolib.ECDSA) {
+		cryptolib.StartECDSA(cid)
+	}
 	sender.StartClientSender(rid, loadkey)
 	clientTimer = config.FetchBroadcastTimer()
 }
